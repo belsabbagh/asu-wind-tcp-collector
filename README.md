@@ -31,6 +31,19 @@ uv run export_csv.py --db /path/to/data.db  # custom db path
 
 Watches for file changes and restarts automatically.
 
+## Realtime Dashboard
+
+```bash
+uv run dashboard.py                    # port 8790
+uv run dashboard.py --port 8790        # custom port
+```
+
+Open http://localhost:8790 for a realtime dashboard with:
+- Live feed via Server-Sent Events
+- Message rate and data size charts
+- Raw data table
+- System metrics (total records, DB size, uptime)
+
 ## Schema
 
 | Column      | Type    | Description            |

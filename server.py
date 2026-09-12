@@ -2,9 +2,11 @@ import argparse
 import asyncio
 import logging
 import signal
+import threading
 from typing import Final
 
 from database import init_db, insert_data
+from dashboard import DEFAULT_PORT as DASH_PORT, HOST as DASH_HOST, DashboardHandler
 
 DEFAULT_PORT: Final = 21345
 HOST: Final = "0.0.0.0"
@@ -58,11 +60,21 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def start_dashboard() -> None:
+    from http.server import ThreadingHTTPServer
+    server = ThreadingHTTPServer((DASH_HOST, DASH_PORT), DashboardHandler)
+    print(f"Dashboard serving on http://{DASH_HOST}:{DASH_PORT}")
+    server.serve_forever()
+
+
 async def main_async() -> None:
     args = parse_args()
 
     init_db()
     logger.info("Database initialized at data.db")
+
+    dash_thread = threading.Thread(target=start_dashboard, daemon=True)
+    dash_thread.start()
 
     loop = asyncio.get_running_loop()
     server = await loop.create_server(

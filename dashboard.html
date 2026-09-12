@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>Wind TCP Collector Dashboard</title>
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#0b0f1a; color:#e8eaf6; padding:20px; min-height:100vh; }
+
+  .header { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; flex-wrap:wrap; gap:12px; }
+  .header h1 { font-size:1.5rem; font-weight:700; color:#64b5f6; display:flex; align-items:center; gap:10px; }
+  .header .status { display:flex; align-items:center; gap:8px; font-size:.85rem; color:#8892b0; }
+  .header .status .dot { width:10px; height:10px; border-radius:50%; background:#ef5350; transition:background .3s; }
+  .header .status .dot.on { background:#4caf50; box-shadow:0 0 8px #4caf50; }
+
+  .sysbar { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-bottom:24px; }
+  .sysbar .sbox { background:#141829; border:1px solid #1e2340; border-radius:10px; padding:14px 18px; }
+  .sysbar .sbox .label { font-size:.7rem; text-transform:uppercase; letter-spacing:1.5px; color:#8892b0; margin-bottom:4px; }
+  .sysbar .sbox .value { font-size:1.15rem; font-weight:600; color:#e8eaf6; }
+
+  .features { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:16px; margin-bottom:24px; }
+  .feat { background:#141829; border:1px solid #1e2340; border-radius:12px; padding:20px; transition:all .25s ease; position:relative; overflow:hidden; }
+  .feat:hover { border-color:#64b5f6; background:#1a1f35; transform:translateY(-2px); box-shadow:0 4px 20px rgba(100,181,246,.08); }
+  .feat .feat-icon { font-size:1.4rem; margin-bottom:8px; }
+  .feat .feat-label { font-size:.72rem; text-transform:uppercase; letter-spacing:1.2px; color:#8892b0; margin-bottom:6px; }
+  .feat .feat-value { font-size:1.8rem; font-weight:700; line-height:1; margin-bottom:4px; }
+  .feat .feat-unit { font-size:.75rem; color:#8892b0; }
+  .feat .feat-bar { width:100%; height:4px; background:#1e2340; border-radius:2px; margin-top:10px; overflow:hidden; }
+  .feat .feat-bar-fill { height:100%; border-radius:2px; transition:width .5s ease; }
+
+  .feat.c-blue .feat-value { color:#42a5f5; }
+  .feat.c-green .feat-value { color:#4caf50; }
+  .feat.c-amber .feat-value { color:#ffa726; }
+  .feat.c-red .feat-value { color:#ef5350; }
+  .feat.c-purple .feat-value { color:#ab47bc; }
+  .feat.c-teal .feat-value { color:#26c6da; }
+  .feat.c-accent .feat-value { color:#64b5f6; }
+  .feat.c-green { border-left:3px solid #4caf50; }
+  .feat.c-amber { border-left:3px solid #ffa726; }
+  .feat.c-red { border-left:3px solid #ef5350; }
+  .feat.c-blue { border-left:3px solid #42a5f5; }
+  .feat.c-purple { border-left:3px solid #ab47bc; }
+  .feat.c-teal { border-left:3px solid #26c6da; }
+  .feat.c-accent { border-left:3px solid #64b5f6; }
+
+  .badge { display:inline-block; padding:3px 10px; border-radius:20px; font-size:.75rem; font-weight:600; letter-spacing:.5px; }
+  .badge.ok { background:rgba(76,175,80,.12); color:#4caf50; }
+  .badge.warn { background:rgba(255,167,38,.12); color:#ffa726; }
+  .badge.off { background:rgba(239,83,80,.12); color:#ef5350; }
+
+  .charts { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:24px; }
+  .chart-card { background:#141829; border:1px solid #1e2340; border-radius:12px; padding:18px; }
+  .chart-card h3 { font-size:.85rem; color:#8892b0; margin-bottom:12px; font-weight:500; text-transform:uppercase; letter-spacing:1px; }
+  .sparkline { height:120px; position:relative; overflow:hidden; }
+  .sparkline svg { width:100%; height:100%; }
+  .sparkline .line { fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .sparkline .area { opacity:.15; }
+
+  .table-card { background:#141829; border:1px solid #1e2340; border-radius:12px; padding:18px; overflow-x:auto; }
+  .table-card h3 { font-size:.85rem; color:#8892b0; margin-bottom:12px; font-weight:500; text-transform:uppercase; letter-spacing:1px; }
+  table { width:100%; border-collapse:collapse; font-size:.8rem; }
+  th { text-align:left; padding:10px 12px; color:#64b5f6; font-weight:600; font-size:.72rem; text-transform:uppercase; letter-spacing:1px; border-bottom:2px solid #1e2340; }
+  td { padding:8px 12px; border-bottom:1px solid #1e2340; color:#8892b0; }
+  tr:hover td { background:rgba(100,181,246,.04); }
+  .mono { font-family:'SF Mono',Consolas,monospace; font-size:.78rem; }
+
+  @media(max-width:768px) {
+    body { padding:12px; }
+    .features { grid-template-columns:1fr 1fr; }
+    .charts { grid-template-columns:1fr; }
+    .sysbar { grid-template-columns:1fr 1fr; }
+  }
+  @media(max-width:480px) {
+    .features { grid-template-columns:1fr; }
+    .sysbar { grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🌬️ Wind TCP Collector</h1>
+  <div class="status">
+    <span>SSE:</span>
+    <span class="dot" id="sse-dot"></span>
+    <span id="sse-label">Disconnected</span>
+    <span style="margin-left:12px">Record: <strong id="record-id">-</strong></span>
+  </div>
+</div>
+
+<div class="sysbar">
+  <div class="sbox"><div class="label">ID</div><div class="value mono" id="s-id">-</div></div>
+  <div class="sbox"><div class="label">Received At</div><div class="value mono" id="s-ts">-</div></div>
+  <div class="sbox"><div class="label">ISO</div><div class="value mono" id="s-iso">-</div></div>
+  <div class="sbox"><div class="label">Prefix</div><div class="value" id="s-prefix">-</div></div>
+</div>
+
+<div class="features" id="features">
+  <div class="feat c-amber" id="f-targetPitch">
+    <div class="feat-icon">📐</div>
+    <div class="feat-label">Target Pitch</div>
+    <div class="feat-value" id="v-targetPitch">-</div>
+    <div class="feat-unit">degrees</div>
+  </div>
+  <div class="feat c-blue" id="f-currentRPM">
+    <div class="feat-icon">⚙️</div>
+    <div class="feat-label">Current RPM</div>
+    <div class="feat-value" id="v-currentRPM">-</div>
+    <div class="feat-unit">rev/min</div>
+  </div>
+  <div class="feat c-green" id="f-currentPower">
+    <div class="feat-icon">⚡</div>
+    <div class="feat-label">Current Power</div>
+    <div class="feat-value" id="v-currentPower">-</div>
+    <div class="feat-unit">kW</div>
+  </div>
+  <div class="feat c-purple" id="f-maxPower">
+    <div class="feat-icon">🔋</div>
+    <div class="feat-label">Max Power</div>
+    <div class="feat-value" id="v-maxPower">-</div>
+    <div class="feat-unit">kW</div>
+  </div>
+  <div class="feat c-green" id="f-systemHomed">
+    <div class="feat-icon">🏠</div>
+    <div class="feat-label">System Homed</div>
+    <div class="feat-value" id="v-systemHomed">-</div>
+    <div class="feat-unit"></div>
+  </div>
+  <div class="feat c-green" id="f-brakeStatus">
+    <div class="feat-icon">🛑</div>
+    <div class="feat-label">Brake Status</div>
+    <div class="feat-value" id="v-brakeStatus">-</div>
+    <div class="feat-unit"></div>
+  </div>
+  <div class="feat c-green" id="f-isAutoMode">
+    <div class="feat-icon">🤖</div>
+    <div class="feat-label">Auto Mode</div>
+    <div class="feat-value" id="v-isAutoMode">-</div>
+    <div class="feat-unit"></div>
+  </div>
+  <div class="feat c-teal" id="f-currentWindSpeed">
+    <div class="feat-icon">💨</div>
+    <div class="feat-label">Wind Speed</div>
+    <div class="feat-value" id="v-currentWindSpeed">-</div>
+    <div class="feat-unit">m/s</div>
+  </div>
+  <div class="feat c-blue" id="f-currentVoltage">
+    <div class="feat-icon">🔌</div>
+    <div class="feat-label">Voltage</div>
+    <div class="feat-value" id="v-currentVoltage">-</div>
+    <div class="feat-unit">V</div>
+  </div>
+  <div class="feat c-blue" id="f-currentCurrent">
+    <div class="feat-icon">🔺</div>
+    <div class="feat-label">Current</div>
+    <div class="feat-value" id="v-currentCurrent">-</div>
+    <div class="feat-unit">A</div>
+  </div>
+</div>
+
+<div class="charts">
+  <div class="chart-card">
+    <h3>Message Rate</h3>
+    <div class="sparkline" id="spark-rate"><svg><polyline class="line" stroke="#4fc3f7"/><polygon class="area" fill="rgba(79,195,247,.15)"/></svg></div>
+  </div>
+  <div class="chart-card">
+    <h3>Avg Data Size</h3>
+    <div class="sparkline" id="spark-size"><svg><polyline class="line" stroke="#ab47bc"/><polygon class="area" fill="rgba(171,71,188,.15)"/></svg></div>
+  </div>
+</div>
+
+<div class="table-card">
+  <h3>Recent Readings</h3>
+  <table id="data-table">
+    <thead><tr>
+      <th>ID</th><th>Timestamp</th><th>Prefix</th><th>Pitch</th><th>RPM</th><th>Power</th><th>Wind</th><th>Volt</th><th>Curr</th><th>Mode</th>
+    </tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<script>
+const FEAT_MAP = {
+  targetPitch: {dec:1}, currentRPM: {dec:0}, currentPower: {dec:1},
+  maxPower: {dec:1}, currentWindSpeed: {dec:1}, currentVoltage: {dec:2},
+  currentCurrent: {dec:2},
+};
+
+const $ = id => document.getElementById(id);
+
+function fmt(v, dec=1) {
+  if (v === null || v === undefined || v === '-') return '-';
+  return Number(v).toFixed(dec);
+}
+
+function updateFromData(d) {
+  $('record-id').textContent = d.id ?? '-';
+  $('s-id').textContent = d.id ?? '-';
+  $('s-ts').textContent = d.received_at ? new Date(d.received_at*1000).toLocaleTimeString() : '-';
+  $('s-iso').textContent = d.received_at_iso || '-';
+  $('s-prefix').textContent = d.prefix || '-';
+  for (const [k,v] of Object.entries(d)) {
+    const cfg = FEAT_MAP[k];
+    if (!cfg) continue;
+    const el = $('v-' + k);
+    if (el) el.textContent = fmt(v, cfg.dec);
+  }
+  ['systemHomed','brakeStatus','isAutoMode'].forEach(f => {
+    const bar = $('f-' + f);
+    if (!bar || d[f] === undefined) return;
+    let span = bar.querySelector('.badge');
+    if (!span) { span = document.createElement('span'); span.className = 'badge'; bar.querySelector('.feat-value').after(span); }
+    if (f === 'systemHomed') { span.className = 'badge ' + (d[f]===1?'ok':'off'); span.textContent = d[f]===1?'YES':'NO'; }
+    if (f === 'brakeStatus') { span.className = 'badge ' + (d[f]===0?'ok':'warn'); span.textContent = d[f]===0?'RELEASED':'APPLIED'; }
+    if (f === 'isAutoMode') { span.className = 'badge ' + (d[f]===1?'ok':'warn'); span.textContent = d[f]===1?'AUTO':'MANUAL'; }
+  });
+}
+
+const evt = new EventSource('/events');
+evt.onmessage = e => {
+  const d = JSON.parse(e.data);
+  updateFromData(d);
+};
+evt.onerror = () => {
+  $('sse-dot').classList.remove('on');
+  $('sse-label').textContent = 'Disconnected';
+};
+evt.onopen = () => {
+  $('sse-dot').classList.add('on');
+  $('sse-label').textContent = 'Connected';
+};
+
+let rateData = [], sizeData = [];
+const MAX_PTS = 30;
+
+function updateSparkline(id, data) {
+  const el = $(id);
+  if (!el) return;
+  const svg = el.querySelector('svg');
+  if (!svg || !data.length) return;
+  const w = 300, h = 120;
+  const max = Math.max(...data, 1);
+  const pts = data.map((v, i) => {
+    const x = (i / Math.max(data.length - 1, 1)) * w;
+    const y = h - (v / max) * (h - 4) - 2;
+    return `${x},${y}`;
+  }).join(' ');
+  const area = pts + ` ${w},${h} 0,${h}`;
+  svg.innerHTML = `<polyline class="line" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" points="${pts}"/><polygon class="area" points="${area}"/>`;
+  svg.querySelector('.line').setAttribute('stroke', id === 'spark-rate' ? '#4fc3f7' : '#ab47bc');
+  svg.querySelector('.area').setAttribute('fill', id === 'spark-rate' ? 'rgba(79,195,247,.15)' : 'rgba(171,71,188,.15)');
+}
+
+async function fetchTable() {
+  try {
+    const r = await fetch('/api/data?limit=20');
+    const rows = await r.json();
+    const tbody = $('data-table').querySelector('tbody');
+    const frag = document.createDocumentFragment();
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      const mode = row.isAutoMode === 1 ? 'AUTO' : row.isAutoMode === 0 ? 'MAN' : '-';
+      const ts = row.received_at ? new Date(row.received_at*1000).toLocaleTimeString() : '-';
+      tr.innerHTML = `<td class="mono">${row.id}</td><td>${ts}</td><td>${row.prefix||''}</td><td>${fmt(row.targetPitch,1)}</td><td>${fmt(row.currentRPM,0)}</td><td>${fmt(row.currentPower,1)}</td><td>${fmt(row.currentWindSpeed,1)}</td><td>${fmt(row.currentVoltage,2)}</td><td>${fmt(row.currentCurrent,2)}</td><td>${mode}</td>`;
+      frag.appendChild(tr);
+    }
+    tbody.innerHTML = '';
+    tbody.appendChild(frag);
+  } catch(e) {}
+}
+
+async function fetchSparklines() {
+  try {
+    const r = await fetch('/api/chart');
+    const d = await r.json();
+    rateData.push(...d.msg_counts);
+    sizeData.push(...d.avg_sizes);
+    if (rateData.length > MAX_PTS) rateData = rateData.slice(-MAX_PTS);
+    if (sizeData.length > MAX_PTS) sizeData = sizeData.slice(-MAX_PTS);
+    updateSparkline('spark-rate', rateData);
+    updateSparkline('spark-size', sizeData);
+  } catch(e) {}
+}
+
+async function loop() {
+  fetchTable();
+  fetchSparklines();
+  setTimeout(loop, 3000);
+}
+
+loop();
+</script>
+</body>
+</html>
